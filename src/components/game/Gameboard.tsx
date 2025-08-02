@@ -45,11 +45,23 @@ export function Gameboard({ gameId }: { gameId: string }) {
   const { toast } = useToast();
 
   const updateGameState = useCallback(
-    (newState: GameState | ((prevState: GameState | null) => GameState)) => {
-      const updatedState =
-        typeof newState === 'function' ? newState(gameState) : newState;
+    (newState: GameState | ((prevState: GameState | null) => GameState | null)) => {
+      const getNewState = () => {
+        if (typeof newState === 'function') {
+          let result: GameState | null = null;
+          setGameState(prev => {
+            result = newState(prev);
+            return result;
+          });
+          return result;
+        }
+        setGameState(newState);
+        return newState;
+      }
+      
+      const updatedState = getNewState();
+
       if (updatedState) {
-        setGameState(updatedState);
         localStorage.setItem(
           `gameState-${gameId}`,
           JSON.stringify(updatedState)
@@ -58,7 +70,7 @@ export function Gameboard({ gameId }: { gameId: string }) {
         window.dispatchEvent(new Event('storage'));
       }
     },
-    [gameId, gameState]
+    [gameId]
   );
 
   useEffect(() => {
@@ -78,7 +90,7 @@ export function Gameboard({ gameId }: { gameId: string }) {
 
       const storedGameState = localStorage.getItem(`gameState-${gameId}`);
       if (storedGameState) {
-        const state = JSON.parse(storedGameState);
+        const state: GameState = JSON.parse(storedGameState);
         if (!state.players.some((p: Player) => p.id === pInfo.playerId)) {
           if (state.players.length >= MAX_PLAYERS) {
             toast({
@@ -106,7 +118,10 @@ export function Gameboard({ gameId }: { gameId: string }) {
             isHost: false,
             votes: 0,
           };
-          updateGameState(s => s ? {...s, players: [...s.players, newPlayer]} : s);
+          const newState = {...state, players: [...state.players, newPlayer]};
+          localStorage.setItem(`gameState-${gameId}`, JSON.stringify(newState));
+          setGameState(newState);
+          window.dispatchEvent(new Event('storage'));
         } else {
           setGameState(state);
         }
@@ -130,7 +145,9 @@ export function Gameboard({ gameId }: { gameId: string }) {
           nightActions: { mafia: [], doctor: null, cop: null },
           votes: {},
         };
-        updateGameState(initialGameState);
+        localStorage.setItem(`gameState-${gameId}`, JSON.stringify(initialGameState));
+        setGameState(initialGameState);
+        window.dispatchEvent(new Event('storage'));
       }
     } catch (error) {
       console.error('Failed to initialize game state:', error);
@@ -144,18 +161,20 @@ export function Gameboard({ gameId }: { gameId: string }) {
       setIsLoading(false);
     }
 
-    const handleStorageChange = () => {
-      const storedState = localStorage.getItem(`gameState-${gameId}`);
-      if (storedState) {
-        setGameState(JSON.parse(storedState));
-      }
+    const handleStorageChange = (e: StorageEvent) => {
+        if (e.key === `gameState-${gameId}`) {
+            const storedState = localStorage.getItem(`gameState-${gameId}`);
+            if (storedState) {
+                setGameState(JSON.parse(storedState));
+            }
+        }
     };
 
     window.addEventListener('storage', handleStorageChange);
     return () => {
       window.removeEventListener('storage', handleStorageChange);
     };
-  }, [gameId, router, toast, updateGameState]);
+  }, [gameId, router, toast]);
   
   const currentPlayer = useMemo(() => {
     return gameState?.players.find((p) => p.id === playerInfo?.playerId) ?? null;
@@ -198,7 +217,7 @@ export function Gameboard({ gameId }: { gameId: string }) {
 }
 
 // Lobby Component
-function Lobby({ gameState, updateGameState, currentPlayer }: { gameState: GameState; updateGameState: (gs: GameState) => void; currentPlayer: Player; }) {
+function Lobby({ gameState, updateGameState, currentPlayer }: { gameState: GameState; updateGameState: (gs: GameState | ((prevState: GameState | null) => GameState | null)) => void; currentPlayer: Player; }) {
   const { toast } = useToast();
   const [isStarting, setIsStarting] = useState(false);
 
@@ -299,7 +318,7 @@ function Lobby({ gameState, updateGameState, currentPlayer }: { gameState: GameS
 }
 
 // Main Game View Component
-function GameView({ gameState, updateGameState, currentPlayer }: { gameState: GameState; updateGameState: (gs: GameState | ((prevState: GameState | null) => GameState)) => void; currentPlayer: Player; }) {
+function GameView({ gameState, updateGameState, currentPlayer }: { gameState: GameState; updateGameState: (gs: GameState | ((prevState: GameState | null) => GameState | null)) => void; currentPlayer: Player; }) {
   const [message, setMessage] = useState('');
   const [selectedPlayer, setSelectedPlayer] = useState<string | null>(null);
 
