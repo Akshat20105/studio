@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
@@ -43,6 +43,11 @@ export function HomePage() {
   const { toast } = useToast();
   const [isCreating, setIsCreating] = useState(false);
   const [isJoining, setIsJoining] = useState(false);
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
 
   const createForm = useForm<z.infer<typeof createFormSchema>>({
     resolver: zodResolver(createFormSchema),
@@ -60,6 +65,7 @@ export function HomePage() {
   });
 
   function handleCreateGame(values: z.infer<typeof createFormSchema>) {
+    if (!isClient) return;
     setIsCreating(true);
     try {
       const gameId = crypto.randomUUID().slice(0, 6).toUpperCase();
@@ -81,6 +87,7 @@ export function HomePage() {
   }
 
   function handleJoinGame(values: z.infer<typeof joinFormSchema>) {
+    if (!isClient) return;
     setIsJoining(true);
     try {
       const gameId = values.gameId.toUpperCase();
@@ -132,7 +139,7 @@ export function HomePage() {
                     </FormItem>
                   )}
                 />
-                <Button type="submit" className="w-full" disabled={isCreating}>
+                <Button type="submit" className="w-full" disabled={isCreating || !isClient}>
                   {isCreating ? 'Creating...' : 'Create Game'}
                 </Button>
               </form>
@@ -181,7 +188,7 @@ export function HomePage() {
                     </FormItem>
                   )}
                 />
-                <Button type="submit" className="w-full" disabled={isJoining}>
+                <Button type="submit" className="w-full" disabled={isJoining || !isClient}>
                   {isJoining ? 'Joining...' : 'Join Game'}
                 </Button>
               </form>
